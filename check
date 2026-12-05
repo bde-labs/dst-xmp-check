@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export PYTHONDONTWRITEBYTECODE=1
+cd "$(dirname "$0")"
+python3 -B -m unittest discover -s tests -v
+python3 -B - <<'PY'
+import json
+import subprocess
+
+def run(*args):
+    return subprocess.run(['python3', '-B', '-m', 'dst_xmp_check', *args], capture_output=True, text=True)
+valid = run('samples/valid.xmp')
+assert valid.returncode == 0 and valid.stdout == '' and valid.stderr == ''
+warning = run('samples/warnings.xmp')
+assert warning.returncode == 0 and 'dst-value warning' in warning.stdout
+error = run('samples/errors.xmp')
+assert error.returncode == 1 and 'dst-value error' in error.stdout
+result = run('--json', 'samples/warnings.xmp')
+assert result.returncode == 0 and json.loads(result.stdout)['summary']['warnings'] == 1
+PY
+if find . -type d -name __pycache__ -print -quit | grep -q .; then
+    printf '%s\n' 'Unexpected __pycache__ directory' >&2
+    exit 1
+fi
